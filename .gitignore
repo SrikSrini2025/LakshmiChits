@@ -20,8 +20,9 @@ env/
 .env
 
 # Database
-
-
+lakshmi_chits.db
+firebase-credentials.json
+*.json
 # OS
 Thumbs.db
 .DS_Store

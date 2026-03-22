@@ -40,14 +40,14 @@ def create_new_watchlist(data: WatchlistCreate):
 
 
 @router.delete("/{watchlist_id}")
-def delete_existing_watchlist(watchlist_id: int):
+def delete_existing_watchlist(watchlist_id: str):
     """Delete a watchlist."""
     delete_watchlist(watchlist_id)
     return {"status": "deleted"}
 
 
 @router.get("/{watchlist_id}/stocks")
-def get_stocks_in_watchlist(watchlist_id: int):
+def get_stocks_in_watchlist(watchlist_id: str):
     """Get all stocks in a watchlist with enriched data."""
     stocks = get_watchlist_stocks(watchlist_id)
     enriched = []
@@ -73,7 +73,7 @@ def get_stocks_in_watchlist(watchlist_id: int):
 
 
 @router.post("/{watchlist_id}/stocks")
-def add_stock(watchlist_id: int, data: StockAdd):
+def add_stock(watchlist_id: str, data: StockAdd):
     """Add a stock to a watchlist."""
     success = add_stock_to_watchlist(watchlist_id, data.ticker.strip())
     if not success:
@@ -82,7 +82,7 @@ def add_stock(watchlist_id: int, data: StockAdd):
 
 
 @router.delete("/{watchlist_id}/stocks/{ticker}")
-def remove_stock(watchlist_id: int, ticker: str):
+def remove_stock(watchlist_id: str, ticker: str):
     """Remove a stock from a watchlist."""
     remove_stock_from_watchlist(watchlist_id, ticker)
     return {"status": "removed"}

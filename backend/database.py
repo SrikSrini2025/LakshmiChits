@@ -1,97 +1,62 @@
 """
-SQLite database setup and table definitions for Lakshmi Chits.
+Firebase Firestore setup and operations for Lakshmi Chits.
 """
-import sqlite3
 import os
 import json
 from datetime import datetime
+import firebase_admin
+from firebase_admin import credentials, firestore
+from dotenv import load_dotenv
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lakshmi_chits.db")
+load_dotenv()
 
+db = None
 
 def get_db():
-    """Get a database connection."""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
-
+    return db
 
 def init_db():
-    """Initialize all database tables and seed default data."""
-    conn = get_db()
-    cursor = conn.cursor()
-
-    # Watchlists table
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS watchlists (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL UNIQUE,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-
-    # Watchlist stocks junction table
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS watchlist_stocks (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            watchlist_id INTEGER NOT NULL,
-            ticker TEXT NOT NULL,
-            added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (watchlist_id) REFERENCES watchlists(id) ON DELETE CASCADE,
-            UNIQUE(watchlist_id, ticker)
-        )
-    """)
-
-    # Stock data cache
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS stock_cache (
-            ticker TEXT NOT NULL,
-            data_type TEXT NOT NULL,
-            data TEXT NOT NULL,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (ticker, data_type)
-        )
-    """)
-
-    # App settings
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS settings (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-
-    # Alert log
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS alert_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            alert_type TEXT NOT NULL,
-            details TEXT
-        )
-    """)
-
-    # Zone change tracking for watchlist movers
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS zone_history (
-            ticker TEXT NOT NULL,
-            zone TEXT NOT NULL,
-            recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (ticker, recorded_at)
-        )
-    """)
+    """Initialize Firebase Admin and seed default data."""
+    global db
+    if not firebase_admin._apps:
+        cred_path = os.getenv("FIREBASE_CREDENTIALS")
+        if cred_path:
+            try:
+                if cred_path.strip().startswith("{"):
+                    cred_dict = json.loads(cred_path)
+                    cred = credentials.Certificate(cred_dict)
+                else:
+                    if not os.path.exists(cred_path):
+                        print(f"WARNING: FIREBASE_CREDENTIALS path '{cred_path}' does not exist.")
+                        return
+                    cred = credentials.Certificate(cred_path)
+                firebase_admin.initialize_app(cred)
+            except Exception as e:
+                print(f"ERROR initializing Firebase: {e}")
+                return
+        else:
+            print("WARNING: FIREBASE_CREDENTIALS not found in environment.")
+            return
+            
+    db = firestore.client()
 
     # Seed default watchlists
+    watchlists_ref = db.collection("watchlists")
     default_watchlists = ["My Personal", "For IRA", "For Roth"]
+    existing_docs = watchlists_ref.stream()
+    existing_names = [doc.to_dict().get("name") for doc in existing_docs]
+    
     for name in default_watchlists:
-        cursor.execute(
-            "INSERT OR IGNORE INTO watchlists (name) VALUES (?)", (name,)
-        )
+        if name not in existing_names:
+            watchlists_ref.add({
+                "name": name,
+                "created_at": datetime.now().isoformat(),
+                "stocks": []
+            })
 
     # Seed default settings
+    settings_ref = db.collection("settings").document("app_settings")
+    settings_doc = settings_ref.get()
     default_settings = {
         "alert_enabled": "true",
         "alert_morning_time": "09:00",
@@ -99,183 +64,180 @@ def init_db():
         "default_sector": "Technology",
         "default_chart_timeframe": "1D",
     }
-    for key, value in default_settings.items():
-        cursor.execute(
-            "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
-            (key, value),
-        )
-
-    conn.commit()
-    conn.close()
+    
+    if not settings_doc.exists:
+        settings_ref.set(default_settings)
+    else:
+        current = settings_doc.to_dict() or {}
+        updates = {k: v for k, v in default_settings.items() if k not in current}
+        if updates:
+            settings_ref.update(updates)
 
 
 # --- Watchlist operations ---
 
 def get_watchlists():
-    conn = get_db()
-    rows = conn.execute("SELECT * FROM watchlists ORDER BY id").fetchall()
+    if not db: return []
+    docs = db.collection("watchlists").order_by("created_at").stream()
     result = []
-    for row in rows:
-        stock_count = conn.execute(
-            "SELECT COUNT(*) as cnt FROM watchlist_stocks WHERE watchlist_id = ?",
-            (row["id"],)
-        ).fetchone()["cnt"]
+    for doc in docs:
+        data = doc.to_dict()
         result.append({
-            "id": row["id"],
-            "name": row["name"],
-            "created_at": row["created_at"],
-            "stock_count": stock_count,
+            "id": doc.id,
+            "name": data.get("name"),
+            "created_at": data.get("created_at"),
+            "stock_count": len(data.get("stocks", [])),
         })
-    conn.close()
     return result
 
-
 def create_watchlist(name: str):
-    conn = get_db()
-    try:
-        conn.execute("INSERT INTO watchlists (name) VALUES (?)", (name,))
-        conn.commit()
-        wl = conn.execute(
-            "SELECT * FROM watchlists WHERE name = ?", (name,)
-        ).fetchone()
-        conn.close()
-        return {"id": wl["id"], "name": wl["name"], "created_at": wl["created_at"]}
-    except sqlite3.IntegrityError:
-        conn.close()
+    if not db: return None
+    watchlists_ref = db.collection("watchlists")
+    # Check if name exists
+    existing = watchlists_ref.where("name", "==", name).limit(1).get()
+    if existing:
         return None
+        
+    created_at = datetime.now().isoformat()
+    _, doc_ref = watchlists_ref.add({
+        "name": name,
+        "created_at": created_at,
+        "stocks": []
+    })
+    return {"id": doc_ref.id, "name": name, "created_at": created_at}
 
+def delete_watchlist(watchlist_id: str):
+    if not db: return
+    db.collection("watchlists").document(watchlist_id).delete()
 
-def delete_watchlist(watchlist_id: int):
-    conn = get_db()
-    conn.execute("DELETE FROM watchlists WHERE id = ?", (watchlist_id,))
-    conn.commit()
-    conn.close()
+def get_watchlist_stocks(watchlist_id: str):
+    if not db: return []
+    doc = db.collection("watchlists").document(watchlist_id).get()
+    if doc.exists:
+        stocks = doc.to_dict().get("stocks", [])
+        # Sort by added_at descending
+        return sorted(stocks, key=lambda x: x.get("added_at", ""), reverse=True)
+    return []
 
-
-def get_watchlist_stocks(watchlist_id: int):
-    conn = get_db()
-    rows = conn.execute(
-        """SELECT ws.ticker, ws.added_at FROM watchlist_stocks ws
-           WHERE ws.watchlist_id = ? ORDER BY ws.added_at DESC""",
-        (watchlist_id,),
-    ).fetchall()
-    conn.close()
-    return [{"ticker": r["ticker"], "added_at": r["added_at"]} for r in rows]
-
-
-def add_stock_to_watchlist(watchlist_id: int, ticker: str):
-    conn = get_db()
-    try:
-        conn.execute(
-            "INSERT INTO watchlist_stocks (watchlist_id, ticker) VALUES (?, ?)",
-            (watchlist_id, ticker.upper()),
-        )
-        conn.commit()
-        conn.close()
+def add_stock_to_watchlist(watchlist_id: str, ticker: str):
+    if not db: return False
+    doc_ref = db.collection("watchlists").document(watchlist_id)
+    doc = doc_ref.get()
+    
+    if doc.exists:
+        data = doc.to_dict()
+        stocks = data.get("stocks", [])
+        ticker = ticker.upper()
+        
+        # Check if already exists
+        if any(s.get("ticker") == ticker for s in stocks):
+            return False
+            
+        stocks.append({
+            "ticker": ticker,
+            "added_at": datetime.now().isoformat()
+        })
+        doc_ref.update({"stocks": stocks})
         return True
-    except sqlite3.IntegrityError:
-        conn.close()
-        return False
+    return False
 
-
-def remove_stock_from_watchlist(watchlist_id: int, ticker: str):
-    conn = get_db()
-    conn.execute(
-        "DELETE FROM watchlist_stocks WHERE watchlist_id = ? AND ticker = ?",
-        (watchlist_id, ticker.upper()),
-    )
-    conn.commit()
-    conn.close()
+def remove_stock_from_watchlist(watchlist_id: str, ticker: str):
+    if not db: return
+    doc_ref = db.collection("watchlists").document(watchlist_id)
+    doc = doc_ref.get()
+    
+    if doc.exists:
+        data = doc.to_dict()
+        stocks = data.get("stocks", [])
+        ticker = ticker.upper()
+        
+        new_stocks = [s for s in stocks if s.get("ticker") != ticker]
+        doc_ref.update({"stocks": new_stocks})
 
 
 # --- Settings operations ---
 
 def get_settings():
-    conn = get_db()
-    rows = conn.execute("SELECT key, value FROM settings").fetchall()
-    conn.close()
-    return {row["key"]: row["value"] for row in rows}
-
+    if not db: return {}
+    doc = db.collection("settings").document("app_settings").get()
+    return doc.to_dict() if doc.exists else {}
 
 def update_setting(key: str, value: str):
-    conn = get_db()
-    conn.execute(
-        """INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-           ON CONFLICT(key) DO UPDATE SET value = ?, updated_at = ?""",
-        (key, value, datetime.now().isoformat(), value, datetime.now().isoformat()),
-    )
-    conn.commit()
-    conn.close()
+    if not db: return
+    db.collection("settings").document("app_settings").set({
+        key: value,
+        "updated_at": datetime.now().isoformat()
+    }, merge=True)
 
 
 # --- Cache operations ---
 
 def get_cached_data(ticker: str, data_type: str):
-    conn = get_db()
-    row = conn.execute(
-        "SELECT data, updated_at FROM stock_cache WHERE ticker = ? AND data_type = ?",
-        (ticker.upper(), data_type),
-    ).fetchone()
-    conn.close()
-    if row:
-        return {"data": json.loads(row["data"]), "updated_at": row["updated_at"]}
+    if not db: return None
+    doc_id = f"{ticker.upper()}_{data_type}"
+    doc = db.collection("stock_cache").document(doc_id).get()
+    if doc.exists:
+        data = doc.to_dict()
+        return {"data": json.loads(data.get("data")), "updated_at": data.get("updated_at")}
     return None
 
-
 def set_cached_data(ticker: str, data_type: str, data: dict):
-    conn = get_db()
-    conn.execute(
-        """INSERT INTO stock_cache (ticker, data_type, data, updated_at) VALUES (?, ?, ?, ?)
-           ON CONFLICT(ticker, data_type) DO UPDATE SET data = ?, updated_at = ?""",
-        (
-            ticker.upper(),
-            data_type,
-            json.dumps(data, default=str),
-            datetime.now().isoformat(),
-            json.dumps(data, default=str),
-            datetime.now().isoformat(),
-        ),
-    )
-    conn.commit()
-    conn.close()
-
+    if not db: return
+    doc_id = f"{ticker.upper()}_{data_type}"
+    db.collection("stock_cache").document(doc_id).set({
+        "ticker": ticker.upper(),
+        "data_type": data_type,
+        "data": json.dumps(data, default=str),
+        "updated_at": datetime.now().isoformat()
+    })
 
 def clear_cache():
-    conn = get_db()
-    conn.execute("DELETE FROM stock_cache")
-    conn.commit()
-    conn.close()
+    if not db: return
+    # Firestore does not have a "delete all documents" operation, must delete individually
+    # For a cache, we can just delete the docs.
+    docs = db.collection("stock_cache").stream()
+    batch = db.batch()
+    count = 0
+    for doc in docs:
+        batch.delete(doc.reference)
+        count += 1
+        if count >= 400: # Batch limit is 500
+            batch.commit()
+            batch = db.batch()
+            count = 0
+    if count > 0:
+        batch.commit()
 
 
 # --- Zone history ---
 
 def record_zone(ticker: str, zone: str):
-    conn = get_db()
-    conn.execute(
-        "INSERT OR REPLACE INTO zone_history (ticker, zone, recorded_at) VALUES (?, ?, ?)",
-        (ticker.upper(), zone, datetime.now().isoformat()),
-    )
-    conn.commit()
-    conn.close()
-
+    if not db: return
+    # Create arbitrary document to keep history
+    db.collection("zone_history").add({
+        "ticker": ticker.upper(),
+        "zone": zone,
+        "recorded_at": datetime.now().isoformat()
+    })
 
 def get_last_zone(ticker: str):
-    conn = get_db()
-    row = conn.execute(
-        "SELECT zone FROM zone_history WHERE ticker = ? ORDER BY recorded_at DESC LIMIT 1",
-        (ticker.upper(),),
-    ).fetchone()
-    conn.close()
-    return row["zone"] if row else None
+    if not db: return None
+    docs = db.collection("zone_history")\
+        .where("ticker", "==", ticker.upper())\
+        .order_by("recorded_at", direction=firestore.Query.DESCENDING)\
+        .limit(1).stream()
+    
+    for doc in docs:
+        return doc.to_dict().get("zone")
+    return None
 
 
 # --- Alert log ---
 
 def log_alert(alert_type: str, details: str):
-    conn = get_db()
-    conn.execute(
-        "INSERT INTO alert_log (alert_type, details) VALUES (?, ?)",
-        (alert_type, details),
-    )
-    conn.commit()
-    conn.close()
+    if not db: return
+    db.collection("alert_log").add({
+        "alert_type": alert_type,
+        "details": details,
+        "sent_at": datetime.now().isoformat()
+    })

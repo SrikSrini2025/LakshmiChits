@@ -10,7 +10,7 @@ A personal stock intelligence and fundamental analysis platform that runs locall
 - **Watchlists** — Multiple named watchlists (default: My Personal, For IRA, For Roth), add any ticker
 - **News Feed** — Aggregated headlines across tracked stocks
 - **Email Alerts** — Automated 9AM/3PM alerts via SendGrid with BUY/SELL zones and watchlist movers
-- **Data Caching** — SQLite-backed with TTL (15min prices, 24h fundamentals, 30min news)
+- **Data Caching** — Firebase-backed with TTL (15min prices, 24h fundamentals, 30min news)
 
 ## 🚀 Quick Start
 
@@ -20,14 +20,12 @@ A personal stock intelligence and fundamental analysis platform that runs locall
 pip install -r requirements.txt
 ```
 
-### 2. Configure Email Alerts (Optional)
+### 2. Configure Environment Variables (Optional but recommended)
 
 ```bash
 cp .env.example .env
-# Edit .env with your SendGrid credentials:
-# SENDGRID_API_KEY=your_key
-# ALERT_FROM_EMAIL=your@email.com
-# ALERT_TO_EMAIL=recipient@email.com
+# Edit .env with your SendGrid credentials (for alerts)
+# And add FIREBASE_CREDENTIALS pointing to your Firebase Service Account JSON file/string.
 ```
 
 ### 3. Launch the App
@@ -58,7 +56,7 @@ Navigate to **http://localhost:8000** in Chrome.
 LakshmiChits/
 ├── backend/
 │   ├── main.py              # FastAPI app entry point
-│   ├── database.py          # SQLite setup & operations
+│   ├── database.py          # Firebase Firestore setup & operations
 │   ├── scheduler.py         # APScheduler for alerts
 │   ├── routes/
 │   │   ├── stocks.py        # Stock data endpoints
@@ -96,7 +94,7 @@ All data from **Yahoo Finance** via the `yfinance` Python library. Internet conn
 
 ## ⚙️ Tech Stack
 
-- **Backend:** Python FastAPI + SQLite + APScheduler
+- **Backend:** Python FastAPI + Firebase Firestore + APScheduler
 - **Frontend:** Vanilla HTML/CSS/JS (no build step needed)
 - **Data:** yfinance + ta library for technicals
 - **Charts:** TradingView embedded widget

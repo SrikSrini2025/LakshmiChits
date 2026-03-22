@@ -681,10 +681,10 @@ function showFundTab(tab, el) {
 async function addToWatchlistFromDetail(ticker) {
     const select = document.getElementById('detail-wl-select');
     if (!select) return;
-    const wlId = parseInt(select.value);
+    const wlId = select.value;
     try {
         await api.addStockToWatchlist(wlId, ticker);
-        const wlName = watchlists.find(w => w.id === wlId)?.name || 'watchlist';
+        const wlName = watchlists.find(w => String(w.id) === String(wlId))?.name || 'watchlist';
         toast(`${ticker} added to "${wlName}"!`, 'success');
     } catch (e) {
         toast('Already in watchlist or error occurred', 'error');
