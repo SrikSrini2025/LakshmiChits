@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lakshmi Chits — Stock Intelligence Platform</title>
+    <meta name="description" content="Personal stock intelligence and fundamental analysis platform">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Sidebar Navigation -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-logo">
+                <span class="logo-icon">🪔</span>
+                <span class="logo-text">Lakshmi Chits</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="#" class="nav-item active" data-page="dashboard" id="nav-dashboard">
+                    <span class="nav-icon">🏠</span>
+                    <span class="nav-label">Dashboard</span>
+                </a>
+                <a href="#" class="nav-item" data-page="scanner" id="nav-scanner">
+                    <span class="nav-icon">📊</span>
+                    <span class="nav-label">Scanner</span>
+                </a>
+                <a href="#" class="nav-item" data-page="watchlists" id="nav-watchlists">
+                    <span class="nav-icon">⭐</span>
+                    <span class="nav-label">Watchlists</span>
+                </a>
+                <a href="#" class="nav-item" data-page="news" id="nav-news">
+                    <span class="nav-icon">📰</span>
+                    <span class="nav-label">News Feed</span>
+                </a>
+                <a href="#" class="nav-item" data-page="settings" id="nav-settings">
+                    <span class="nav-icon">⚙️</span>
+                    <span class="nav-label">Settings</span>
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="sidebar-version">v1.0.0</div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Top Bar -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button class="menu-toggle" id="menu-toggle">☰</button>
+                    <h1 class="page-title" id="page-title">Dashboard</h1>
+                </div>
+                <div class="topbar-search">
+                    <div class="search-wrapper">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="global-search" placeholder="Search any ticker (e.g., AAPL, TSLA)..." autocomplete="off">
+                        <div id="search-results" class="search-results hidden"></div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Page Content Container -->
+            <div class="page-container" id="page-container">
+                <!-- Dashboard Page -->
+                <div id="page-dashboard" class="page active">
+                    <div class="dashboard-grid">
+                        <!-- Summary Cards -->
+                        <div class="summary-cards" id="summary-cards">
+                            <div class="summary-card card-buy">
+                                <div class="card-icon">📈</div>
+                                <div class="card-info">
+                                    <span class="card-value" id="total-buy">—</span>
+                                    <span class="card-label">BUY Zone</span>
+                                </div>
+                            </div>
+                            <div class="summary-card card-sell">
+                                <div class="card-icon">📉</div>
+                                <div class="card-info">
+                                    <span class="card-value" id="total-sell">—</span>
+                                    <span class="card-label">SELL Zone</span>
+                                </div>
+                            </div>
+                            <div class="summary-card card-total">
+                                <div class="card-icon">📋</div>
+                                <div class="card-info">
+                                    <span class="card-value" id="total-tracked">—</span>
+                                    <span class="card-label">Tracked</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Market Overview -->
+                        <div class="section-card" id="market-overview-section">
+                            <h2 class="section-title">Market Overview</h2>
+                            <div class="market-indices" id="market-indices">
+                                <div class="index-card loading-shimmer"><span>Loading...</span></div>
+                            </div>
+                        </div>
+
+                        <!-- Top Signals -->
+                        <div class="top-signals-grid">
+                            <div class="section-card">
+                                <h2 class="section-title">🟢 Top 5 BUY Signals</h2>
+                                <div id="top-buy-list" class="signal-list">
+                                    <div class="loading-shimmer">Loading signals...</div>
+                                </div>
+                            </div>
+                            <div class="section-card">
+                                <h2 class="section-title">🔴 Top 5 SELL Signals</h2>
+                                <div id="top-sell-list" class="signal-list">
+                                    <div class="loading-shimmer">Loading signals...</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Scanner Page -->
+                <div id="page-scanner" class="page hidden">
+                    <div class="scanner-controls">
+                        <button class="btn btn-gold" id="refresh-all-btn" onclick="refreshAllSectors()">
+                            🔄 Refresh All
+                        </button>
+                    </div>
+                    <div class="sector-tabs" id="sector-tabs"></div>
+                    <div class="scanner-table-wrapper">
+                        <table class="scanner-table" id="scanner-table">
+                            <thead>
+                                <tr>
+                                    <th>Ticker</th>
+                                    <th>Company</th>
+                                    <th>Price</th>
+                                    <th>P/E</th>
+                                    <th>EPS</th>
+                                    <th>ROE</th>
+                                    <th>D/E</th>
+                                    <th>FCF</th>
+                                    <th>RSI</th>
+                                    <th>MACD</th>
+                                    <th>Analyst</th>
+                                    <th>Zone</th>
+                                </tr>
+                            </thead>
+                            <tbody id="scanner-tbody">
+                                <tr><td colspan="12" class="loading-shimmer">Select a sector to scan...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Watchlists Page -->
+                <div id="page-watchlists" class="page hidden">
+                    <div class="watchlist-controls">
+                        <div class="watchlist-tabs" id="watchlist-tabs"></div>
+                        <div class="watchlist-actions">
+                            <button class="btn btn-gold" onclick="showCreateWatchlistModal()">+ New Watchlist</button>
+                        </div>
+                    </div>
+                    <div class="watchlist-add-bar" id="watchlist-add-bar">
+                        <input type="text" id="add-ticker-input" placeholder="Type ticker symbol (e.g., AAPL)">
+                        <button class="btn btn-sm btn-gold" onclick="addTickerToWatchlist()">Add to Watchlist</button>
+                        <button class="btn btn-sm btn-danger" onclick="showDeleteWatchlistConfirm()">Delete Watchlist</button>
+                    </div>
+                    <div class="scanner-table-wrapper">
+                        <table class="scanner-table" id="watchlist-table">
+                            <thead>
+                                <tr>
+                                    <th>Ticker</th>
+                                    <th>Company</th>
+                                    <th>Price</th>
+                                    <th>% Change</th>
+                                    <th>P/E</th>
+                                    <th>RSI</th>
+                                    <th>Analyst</th>
+                                    <th>Zone</th>
+                                    <th>Added</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="watchlist-tbody">
+                                <tr><td colspan="10" class="loading-shimmer">Select a watchlist...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- News Feed Page -->
+                <div id="page-news" class="page hidden">
+                    <div id="news-feed" class="news-feed">
+                        <div class="loading-shimmer">Loading news...</div>
+                    </div>
+                </div>
+
+                <!-- Settings Page -->
+                <div id="page-settings" class="page hidden">
+                    <div class="settings-grid">
+                        <div class="section-card">
+                            <h2 class="section-title">📧 Email Alerts</h2>
+                            <div class="settings-form">
+                                <div class="form-group">
+                                    <label>Alert Enabled</label>
+                                    <select id="setting-alert-enabled">
+                                        <option value="true">Enabled</option>
+                                        <option value="false">Disabled</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Recipient Email</label>
+                                    <input type="email" id="setting-alert-email" placeholder="recipient@email.com">
+                                </div>
+                                <div class="form-group">
+                                    <label>Morning Alert Time</label>
+                                    <input type="time" id="setting-morning-time" value="09:00">
+                                </div>
+                                <div class="form-group">
+                                    <label>Afternoon Alert Time</label>
+                                    <input type="time" id="setting-afternoon-time" value="15:00">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="section-card">
+                            <h2 class="section-title">🎨 Preferences</h2>
+                            <div class="settings-form">
+                                <div class="form-group">
+                                    <label>Default Scanner Sector</label>
+                                    <select id="setting-default-sector">
+                                        <option>Technology</option><option>Healthcare</option>
+                                        <option>Financials</option><option>Consumer Discretionary</option>
+                                        <option>Consumer Staples</option><option>Industrials</option>
+                                        <option>Energy</option><option>Utilities</option>
+                                        <option>Real Estate</option><option>Materials</option>
+                                        <option>Communication Services</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Default Chart Timeframe</label>
+                                    <select id="setting-chart-timeframe">
+                                        <option value="1D">1 Day</option>
+                                        <option value="1W">1 Week</option>
+                                        <option value="1M">1 Month</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="settings-actions">
+                            <button class="btn btn-gold" onclick="saveSettings()">💾 Save Settings</button>
+                            <button class="btn btn-outline" onclick="clearCache()">🗑️ Clear Cache</button>
+                            <button class="btn btn-outline" onclick="sendTestAlert()">📧 Send Test Alert</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Stock Detail Modal -->
+                <div id="stock-detail-modal" class="modal hidden">
+                    <div class="modal-overlay" onclick="closeStockDetail()"></div>
+                    <div class="modal-content stock-detail-panel">
+                        <button class="modal-close" onclick="closeStockDetail()">✕</button>
+                        <div id="stock-detail-content">
+                            <div class="loading-shimmer" style="height:400px">Loading stock data...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Generic Modal -->
+                <div id="generic-modal" class="modal hidden">
+                    <div class="modal-overlay" onclick="closeGenericModal()"></div>
+                    <div class="modal-content modal-sm">
+                        <div id="generic-modal-body"></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
