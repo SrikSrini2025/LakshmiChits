@@ -20,7 +20,7 @@ env/
 .env
 
 # Database
-*.db
+
 
 # OS
 Thumbs.db
